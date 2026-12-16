@@ -259,6 +259,68 @@ def cross_sectional_area(
 
   return skeletons
 
+def find_minimum_cross_section_by_spherical_sampling(
+  binimg:np.ndarray, vert:np.ndarray,
+  normal:np.ndarray, anisotropy:np.ndarray,
+  segid:int, sampling_degrees:float,
+) -> tuple[float, np.uint8]:
+  """
+  To be absolutely sure we are getting the least area,
+  evaluate the point by rotating the normal around a sphere
+  at a given sampling rate given in degrees.
+
+  Note that the number of samples is given by:
+
+  (180 / sampling_degrees)^2
+
+  So e.g. if sampling_degrees is:
+
+  sampling_degrees    |  number of tests
+  --------------------|--------------------
+     1                |    32,400
+     2                |     8,100
+     5                |     1,296
+    10                |       324
+    15                |       144
+    20                |        81
+    30                |        36
+    45                |        16
+  """
+  all_thetas = np.deg2rad(np.arange(0.0, 180.0 + 1e-9, sampling_degrees))
+  all_phis = np.deg2rad(np.arange(0.0, 180.0 + 1e-9, sampling_degrees))
+  theta_grid, phi_grid = np.meshgrid(all_thetas, all_phis, indexing='ij')
+
+  ct, st = np.cos(theta_grid.ravel()), np.sin(theta_grid.ravel())
+  cp, sp = np.cos(phi_grid.ravel()), np.sin(phi_grid.ravel())
+
+  # Set up orthonormal basis around the normal vector to avoid
+  # accidentally performing idempotent rotations around e.g. Z
+  n = normal / np.linalg.norm(normal)
+  if abs(n[0]) < 0.9:
+    a = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+  else:
+    a = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+  u = np.cross(n, a); u /= np.linalg.norm(u)
+  v = np.cross(n, u)
+
+  # resultant = cos(theta) * n + sin(theta) * (cos(phi) * u + sin(phi) * v)
+  resultants = ct[..., None] * n + st[..., None] * (cp[..., None] * u + sp[..., None] * v)
+
+  areas = np.zeros([ len(resultants) ], dtype=np.float32)
+  contacts = np.zeros([ len(resultants) ], dtype=np.uint8)
+
+  for i, resultant in enumerate(resultants):
+    areas[i], contacts[i] = xs3d.cross_sectional_area(
+      binimg, vert, 
+      resultant, anisotropy,
+      return_contact=True,
+      use_persistent_data=True,
+      segid=segid,
+    )
+
+  i = np.argmin(areas)
+  return (areas[i], contacts[i])
+
 # From SO: https://stackoverflow.com/questions/14313510/how-to-calculate-rolling-moving-average-using-python-numpy-scipy
 def moving_average(a:np.ndarray, n:int, mode:str = "reflect") -> np.ndarray:
   if n <= 0:
