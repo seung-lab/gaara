@@ -286,8 +286,8 @@ def find_minimum_cross_section_by_spherical_sampling(
     30                |        36
     45                |        16
   """
-  all_thetas = np.deg2rad(np.arange(0.0, 180.0 + 1e-9, sampling_degrees))
-  all_phis = np.deg2rad(np.arange(0.0, 180.0 + 1e-9, sampling_degrees))
+  all_thetas = np.deg2rad(np.arange(0.0, 180.0, sampling_degrees))
+  all_phis = np.deg2rad(np.arange(0.0, 180.0, sampling_degrees))
   theta_grid, phi_grid = np.meshgrid(all_thetas, all_phis, indexing='ij')
 
   ct, st = np.cos(theta_grid.ravel()), np.sin(theta_grid.ravel())
