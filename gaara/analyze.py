@@ -32,6 +32,9 @@ def cross_sectional_area(
   visualize_section_planes:bool = False,
   step:int = 1,
   voxel_graph:Optional[npt.NDArray[np.uint32]] = None,
+  dense_sampling:bool = False,
+  dense_sampling_degrees:float = 5.0,
+  dense_sampling_radius_from_branch:float = None,
 ) -> Union[dict[int,Skeleton],list[Skeleton],Skeleton]:
   """
   Given a set of skeletons, find the cross sectional area
@@ -82,6 +85,16 @@ def cross_sectional_area(
       Kimimaro's benchmark task produced 622,293 vertices over 1667 objects 
       using reasonable parameters and took a little over 4 minutes on an M3 
       processor (or about 2.5 msec/vertex). The most expensive shape was the soma.
+
+  dense_sampling: if the smoothed normals are not accurate enough, you can
+    force sampling by rotating the normal around a sphere and picking the 
+    minimum area for each point. This is expensive!
+  dense_sampling_degrees: This is the number of degrees to rotate the
+    vector by. The number of tests are (180 / sampling_degrees)^2 since
+    we need to sample along two axes theta and phi.
+  dense_sampling_radius_from_branch: only perform dense sampling within X
+    distance of a branch point (which is where the ordinary estimate is
+    most likely to be off).
   """
   assert step > 0
   assert smoothing_window > 0
@@ -112,7 +125,8 @@ def cross_sectional_area(
       areas = np.zeros([all_verts.shape[0]], dtype=np.float32)
       contacts = np.zeros([all_verts.shape[0]], dtype=np.uint8)
 
-    branch_pts = set(skel.branches())
+    branch_pts = skel.branches()
+    branch_pts_set = set(branch_pts)
     branch_pt_vals = defaultdict(list)
 
     paths = skel.paths()
@@ -122,6 +136,9 @@ def cross_sectional_area(
     shape = np.array(binimg.shape)
 
     for path in paths:
+      if dense_sampling and dense_sampling_radius_from_branch is not None:
+        dense_sampling_candidates = nearest_distance_to(path, branch_pts) <= dense_sampling_radius_from_branch
+
       if skel.space == "physical":
         path = (path / anisotropy).round().astype(int)
       path -= roi.minpt
@@ -164,22 +181,33 @@ def cross_sectional_area(
 
         if (
           areas[idx] == 0 
-          or (idx in branch_pts) 
+          or (idx in branch_pts_set) 
           or (repair_contacts and contacts[idx] > 0 and not visited[idx])
         ):
           visited[idx] = True
-          areas[idx], contact = xs3d.cross_sectional_area(
-            binimg, vert, 
-            normal, anisotropy,
-            return_contact=True,
-            use_persistent_data=True,
-            segid=segid,
-          )
+
+          if dense_sampling and dense_sampling_candidates[idx]:
+            areas[idx], contact = find_minimum_cross_section_by_spherical_sampling(
+              binimg, vert, 
+              normal, anisotropy,
+              return_contact=True,
+              use_persistent_data=True,
+              segid=segid,
+              sampling_degrees=dense_sampling_degrees,
+            )
+          else:
+            areas[idx], contact = xs3d.cross_sectional_area(
+              binimg, vert, 
+              normal, anisotropy,
+              return_contact=True,
+              use_persistent_data=True,
+              segid=segid,
+            )
           if repair_contacts:
             contacts[idx] = contact
           else:
             contacts[idx] |= contact # accumulate for branch points
-          if idx in branch_pts:
+          if idx in branch_pts_set:
             branch_pt_vals[idx].append(areas[idx])
           if visualize_section_planes:
             img = xs3d.cross_section(
@@ -192,8 +220,9 @@ def cross_sectional_area(
       import microviewer
       microviewer.view(cross_sections, seg=True)
 
-    for idx, vals in branch_pt_vals.items():
-      areas[idx] = sum(vals) / len(vals)
+    if not dense_sampling:
+      for idx, vals in branch_pt_vals.items():
+        areas[idx] = sum(vals) / len(vals)
 
     skel.add_vertex_attribute("cross_sectional_area", areas)
     skel.add_vertex_attribute("cross_sectional_area_contacts", contacts)
@@ -258,6 +287,24 @@ def cross_sectional_area(
       skel.add_vertex_attribute("cross_sectional_area_contacts", xs_area)
 
   return skeletons
+
+def nearest_distance_to(a, b):
+  """
+  Generates the nearest_distances from a to b"
+  Note that this will generate an intermediate
+  matrix of size (A,B,3) which can be significant
+  for large A and B.
+  """
+  a = np.asarray(a, dtype=np.float32)
+  b = np.asarray(b, dtype=np.float32)
+
+  if len(b) == 0:
+    return np.full(len(a), np.inf)
+
+  return np.linalg.norm(
+    a[:,np.newaxis,:] - b[np.newaxis,:,:],
+    axis=-1
+  ).min(axis=-1)
 
 def find_minimum_cross_section_by_spherical_sampling(
   binimg:np.ndarray, vert:np.ndarray,
