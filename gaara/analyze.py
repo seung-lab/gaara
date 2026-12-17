@@ -134,6 +134,7 @@ def cross_sectional_area(
     normal = np.array([1,0,0], dtype=np.float32) * anisotropy
 
     shape = np.array(binimg.shape)
+    dense_sampling_candidates = None
 
     for path in paths:
       if dense_sampling and dense_sampling_radius_from_branch is not None:
@@ -186,12 +187,10 @@ def cross_sectional_area(
         ):
           visited[idx] = True
 
-          if dense_sampling and dense_sampling_candidates[idx]:
+          if dense_sampling and (dense_sampling_candidates is None or dense_sampling_candidates[idx]):
             areas[idx], contact = find_minimum_cross_section_by_spherical_sampling(
               binimg, vert, 
               normal, anisotropy,
-              return_contact=True,
-              use_persistent_data=True,
               segid=segid,
               sampling_degrees=dense_sampling_degrees,
             )
