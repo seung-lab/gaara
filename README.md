@@ -26,6 +26,8 @@ filled, holes = fastmorph.fill_holes_v2(arr)
 #   for preservation. By default, the palagyi algorithm is more aggressive.
 # radius: at the cost of a full distance transform, also record vertex radii
 
+# by default, also generates cross section analysis accessible via
+# skeleton.cross_sectional_area
 skeletons, thin_arr = gaara.skeletonize(
     filled,
     binary_image=True,
@@ -56,6 +58,39 @@ result_array = gaara.thin_crackle(
 )
 
 skeletons = gaara.extract_skeletons_crackle(result_array)
+
+
+skeletons = gaara.analyze.cross_sectional_area(
+    filled, skeletons,
+    anisotropy=(16,16,40),
+    smoothing_window = 5, # smooths normal vectors across this number of vertices
+    progress=True,
+
+    # when dense_sampling is True, each point will be evaluated 
+    # across a sphere of different points to find the minium 
+    # cross sectional area area. This can be slow depending on
+    # the number of samples. When it is false, only a single
+    # evaluation will occur at each point (branch points are averaged)
+    # and the vector will be given by the smoothed normal vector pointing
+    # between skeleton nodes. Except near junctions, this is usually 
+    # an overestimate within a factor of 2 (or less). Junctions are much worse.
+    # Still, this is often much better than relying on the distance transform
+    # which is highly sensitive to any variation in the membrane.
+    dense_sampling = True, 
+
+    # number of degrees to rotate the normal vector by over angles theta and phi.
+    # A lower number means more samples. Halving the number of degrees results in
+    # quadrupling the amount of work (because we are arcing over two variables).
+    dense_sampling_degrees = 15.0,
+    
+    # This is a compromise between accuracy and performance.
+    # If you are okay with using the fast algorithm in cables but want
+    # more accuracy near junctions, set a physical distance from the 
+    # junctions where the more expensive algorithm will be used. If this
+    # variable is not set, the entire skeleton will follow the algorithm 
+    # used by dense_sampling.
+    dense_sampling_radius_from_branch = 50.0,
+)
 ```
 
 Gaara is a skeletion generation via voxel thinning algorithm based on Pal&aacute;gyi's 2014 paper [1] and inspired by Matejek et al.'s work on [synapseaware](https://github.com/Rhoana/synapseaware/). [2] Palágyi and Németh's work on endpoint preservation is highly similar to this algorithm when `preserve_endpoints` is enabled (for some reason, there is no isthmus table in their 2019 version). [4]
