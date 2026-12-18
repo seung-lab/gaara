@@ -33,7 +33,7 @@ def cross_sectional_area(
   step:int = 1,
   voxel_graph:Optional[npt.NDArray[np.uint32]] = None,
   dense_sampling:bool = False,
-  dense_sampling_degrees:float = 5.0,
+  dense_sampling_degrees:float = 15.0,
   dense_sampling_radius_from_branch:float = None,
 ) -> Union[dict[int,Skeleton],list[Skeleton],Skeleton]:
   """
