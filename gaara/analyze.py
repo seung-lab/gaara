@@ -14,8 +14,11 @@ from tqdm import tqdm
 try:
   import fastremap
   unique = fastremap.unique
+  contains = fastremap.contains
 except ImportError:
   unique = np.unique
+  def contains(arr, value) -> bool:
+    return (arr == value).any()
 
 __all__ = [
     "cross_sectional_area",
@@ -256,9 +259,14 @@ def cross_sectional_area(
         slc = Bbox.from_slices(bboxes[label])
         cross_sectional_area_helper(skel_dict[label], binimg, slc)
     else:
-      uniq = set(unique(all_labels))
-      uniq.intersection_update(set(skel_labels))
-      uniq.discard(0)
+      if len(skel_labels) == 1:
+        uniq = set([])
+        if contains(all_labels, skel_labels[0]):
+          uniq = set([skel_labels[0]])          
+      else:
+        uniq = set(unique(all_labels))
+        uniq.intersection_update(set(skel_labels))
+        uniq.discard(0)
       iterator = tqdm(
         uniq,
         disable=(not progress),
