@@ -138,7 +138,7 @@ def cross_sectional_area(
 
     for path in paths:
       if dense_sampling and dense_sampling_radius_from_branch is not None:
-        dense_sampling_candidates = nearest_distance_to(path, branch_pts) <= dense_sampling_radius_from_branch
+        dense_sampling_candidates = nearest_distance_to(path, skel.vertices[branch_pts]) <= dense_sampling_radius_from_branch
 
       if skel.space == "physical":
         path = (path / anisotropy).round().astype(int)
@@ -187,7 +187,7 @@ def cross_sectional_area(
         ):
           visited[idx] = True
 
-          if dense_sampling and (dense_sampling_candidates is None or dense_sampling_candidates[idx]):
+          if dense_sampling and (dense_sampling_candidates is None or dense_sampling_candidates[i]):
             areas[idx], contact = find_minimum_cross_section_by_spherical_sampling(
               binimg, vert, 
               normal, anisotropy,
